@@ -16,7 +16,7 @@ import {
 
 const PORT = Number(process.env.PORT || process.env.VENICE_PROXY_PORT || 3456);
 const BASE_URL = process.env.CHECK_PROXY_BASE_URL?.trim() || `http://localhost:${PORT}/v1`;
-const MODEL = process.env.CHECK_PROXY_MODEL?.trim() || "zai-org-glm-5-2";
+const MODEL = process.env.CHECK_PROXY_MODEL?.trim() || "deepseek-v4-1-flash";
 const OPENCODE_RUNS = Number(process.env.CHECK_TOOLS_OPENCODE_RUNS || 5);
 // "opencode" runs only the opencode-like scenario (e.g. to compare formats).
 const ONLY = process.env.CHECK_TOOLS_ONLY?.trim() || null;

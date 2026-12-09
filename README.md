@@ -169,7 +169,9 @@ The response includes the logged-in account's email, so keep the endpoint on a t
 
 ### Model sampling defaults
 
-Venice's web client sends a per-model `temperature` and `topP` with every message; the values live in the model catalog (`GET /api/app/encrypted_models`, inside the returned JWT as `text.models[].settings`). To keep proxy output reproducible against the web UI, the proxy loads that catalog at startup and caches the defaults, re-caching them whenever `/v1/models` fetches the catalog again.
+Venice's web client sends a per-model `temperature` and `topP` with every message; the values live in the model catalog (`GET /api/app/models`, `text.models[].settings`). To keep proxy output reproducible against the web UI, the proxy loads that catalog at startup and caches the defaults, re-caching them whenever `/v1/models` fetches the catalog again.
+
+`/api/app/models` answers with plain JSON. When it 404s, the client falls back to the older `/api/app/encrypted_models`, whose `text.models` ride inside a returned JWT; both shapes are read.
 
 `/v1/models` reuses a fetched catalog for 60 seconds (`VENICE_MODELS_CACHE_MS`, in milliseconds; `0` fetches on every call). A fetch takes 0.7 to 7 seconds, and Hermes gives the endpoint 3 seconds when it sizes its context window. Concurrent calls share one fetch, and when a refetch fails the proxy logs `model catalog refresh failed` and serves the last good copy. `GET /v1/models/{id}` returns one entry of the same list, or a 404 with `code: "model_not_found"`.
 
@@ -199,7 +201,7 @@ Clients still need a context limit to compact against. `GET /v1/models` gives ea
 In opencode, the models of a custom provider are listed in its config; give each one a `limit`, for example:
 
 ```json
-"zai-org-glm-5-2": { "limit": { "context": 200000, "output": 32768 } },
+"deepseek-v4-1-flash": { "limit": { "context": 200000, "output": 32768 } },
 "qwen3-coder-480b-a35b-instruct-turbo": { "limit": { "context": 120000, "output": 8192 } }
 ```
 
@@ -540,14 +542,14 @@ a template literal, and a multi-file search.
 
 | Model id | Format | opencode-like exact content | Trailing newlines kept | opencode | Status |
 | --- | --- | --- | --- | --- | --- |
-| `zai-org-glm-5-2` | `glm` | 20/20 | 19/20 | verified | recommended |
+| `zai-org-glm-5.2` | `glm` | 20/20 | 19/20 | verified | recommended (not unlimited: bills credits) |
 | `qwen3-coder-480b-a35b-instruct-turbo` | `json` | 20/20 | 16/20 | verified | recommended |
 | `qwen-3-8-27b` | `proxy` | 20/20 | 19/20 | — | experimental |
 | `qwen3-6-27b` | `proxy` | 20/20 | 20/20 | — | experimental |
 | `qwen3-5-35b-a3b` | `proxy` | 20/20 | 16/20 | — | experimental |
 | `e2ee-qwen3-6-35b-a3b` | `proxy` | not measured | — | — | experimental |
 | `deepseek-v4-1-flash-uncensored` | `json` (+ DSML) | 79/80 | 79/80 | — | experimental |
-| `deepseek-v4-1-flash` | `proxy` | 77/80 | 73/80 | — | experimental |
+| `deepseek-v4-1-flash` | `proxy` | 40/40 (Dec) | 40/40 (Dec) | — | recommended, unlimited |
 | `deepseek-v4-1-flash-free` and other agent-endpoint models | — | — | — | — | unsupported |
 
 - Missing trailing newlines are the models' habit: they mostly drop a file's single final
@@ -575,7 +577,10 @@ a template literal, and a multi-file search.
   retry (the uncensored build: 10/10 at the first attempt). Such a request now ends in the
   retryable `empty_reply` error described above instead of an empty answer. The same format
   on the uncensored build scored 79/80 too but kept fewer trailing newlines (74/79), so that
-  one stays on `json`. Turning reasoning off made both formats worse.
+  one stays on `json`. Turning reasoning off made both formats worse. Re-measured in
+  December 2026 on the same 20+20-run protocol: `deepseek-v4-1-flash` in the `proxy` format
+  went 40/40 with no retries and every trailing newline kept, so it is the default of
+  `check/tools.mjs` (and the client default).
 - Qwen 3.8 can get stuck reasoning; the reasoning budget below stops it.
 - Agent-endpoint models answer requests with tools with a 400: Venice runs only its own
   server-side tools there (see [Agent endpoint models](#agent-endpoint-models)).
@@ -603,7 +608,8 @@ other event kinds, non-JSON lines, or unexpected fields on content events.
 
 `npm run check:tool-emulation` runs the offline checks (parser, logged model outputs, retries,
 history rendering, proxy wiring against a stubbed Venice client). `npm run check:tools` runs live
-checks against a running proxy (model from `CHECK_PROXY_MODEL`, default `zai-org-glm-5-2`):
+checks against a running proxy (model from `CHECK_PROXY_MODEL`, default `deepseek-v4-1-flash`, the
+unlimited client default):
 
 - a `get_weather` round trip, streaming and not;
 - requests without tools, and two user messages in a row;

@@ -978,28 +978,47 @@ export class VeniceWebClient {
     return await this.readJson(response);
   }
 
-  async getEncryptedModels(jwt, options = {}) {
+  // Venice moved the catalog: /api/app/models answers with plain JSON
+  // ({ text: { models: [...] } }). /api/app/encrypted_models (a token whose JWT
+  // carried text.models) is kept as a fallback for when the old route returns.
+  async getModels(jwt, options = {}) {
     const matureFilter =
       typeof options.matureFilter === "boolean" ? String(options.matureFilter) : "false";
     const onlySafeVenice =
       typeof options.onlySafeVenice === "boolean" ? String(options.onlySafeVenice) : "false";
-    const response = await this.request(
-      `${OUTFACE_BASE_URL}/api/app/encrypted_models?matureFilter=${matureFilter}&onlySafeVenice=${onlySafeVenice}`,
-      {
-        headers: {
-          ...this.outerfaceHeaders(jwt, {
-            accept: "application/json, text/plain, */*",
-            "x-venice-middleface-version": this.middlefaceVersion,
-          }),
-        },
-      },
+    const headers = {
+      ...this.outerfaceHeaders(jwt, {
+        accept: "application/json, text/plain, */*",
+        "x-venice-middleface-version": this.middlefaceVersion,
+      }),
+    };
+    const query = `matureFilter=${matureFilter}&onlySafeVenice=${onlySafeVenice}`;
+
+    const response = await this.request(`${OUTFACE_BASE_URL}/api/app/models?${query}`, {
+      headers,
+    });
+    if (response.status !== 404) {
+      return await this.readJson(response);
+    }
+
+    const encrypted = await this.request(
+      `${OUTFACE_BASE_URL}/api/app/encrypted_models?${query}`,
+      { headers },
     );
-    return await this.readJson(response);
+    return await this.readJson(encrypted);
+  }
+
+  async getEncryptedModels(jwt, options = {}) {
+    return await this.getModels(jwt, options);
   }
 
   async getTextModels(jwt, options = {}) {
-    const encrypted = await this.getEncryptedModels(jwt, options);
-    const payload = decodeJwtPayload(encrypted?.token);
+    const catalog = await this.getModels(jwt, options);
+    if (Array.isArray(catalog?.text?.models)) {
+      return catalog.text.models;
+    }
+    // Older shape: the models ride inside the returned JWT.
+    const payload = decodeJwtPayload(catalog?.token);
     return payload?.text?.models ?? [];
   }
 
