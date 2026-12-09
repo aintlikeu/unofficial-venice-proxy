@@ -1336,6 +1336,7 @@ class VeniceOpenAiProxy {
           id: model.id,
           friendly_name: model.friendly_name,
           model_traits: model.apiModelTraits || [],
+          uses_credits: model.usesCredits === true,
         },
       }));
 
@@ -1356,16 +1357,18 @@ class VeniceOpenAiProxy {
         permission: [],
         root: id,
         parent: null,
-        venice: { id, friendly_name: id, model_traits: [] },
+        venice: { id, friendly_name: id, model_traits: [], uses_credits: false },
       });
     }
     return data;
   }
 
-  // One entry of the /v1/models list by its exact id, or null.
+  // One entry of the /v1/models list by its exact id, or null. The list serves
+  // the API model id, while the catalog id may differ (zai-org-glm-5.2 lists
+  // as zai-org-glm-5-2), so the catalog id is accepted too.
   async getModel(id, options = {}) {
     const models = await this.getModels(options);
-    return models.find((model) => model.id === id) ?? null;
+    return models.find((model) => model.id === id || model.venice?.id === id) ?? null;
   }
 
   async chatCompletions(payload) {

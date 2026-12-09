@@ -538,7 +538,8 @@ async function testModelsCache() {
     await proxy.getModels();
     ok("a fresh copy is reused", fetches === 1, String(fetches));
 
-    catalog = [...catalog, { id: "zai-org-glm-5-2", type: "text", usesCredits: false, maxContextLength: 1000000 }];
+    // The catalog id and the served id differ, as they do for this model live.
+    catalog = [...catalog, { id: "zai-org-glm-5.2", apiModelId: "zai-org-glm-5-2", type: "text", usesCredits: false, maxContextLength: 1000000 }];
     proxy.catalogFetchedAt -= 61_000;
     const refreshed = await proxy.getModels();
     ok("an expired copy is fetched again", fetches === 2 && refreshed.some((model) => model.id === "zai-org-glm-5-2"), String(fetches));
@@ -580,6 +581,10 @@ async function testModelsCache() {
     );
     const bare = await get("/models/zai-org-glm-5-2");
     ok("GET /models/{id} works too", bare.status === 200 && bare.body.id === "zai-org-glm-5-2", JSON.stringify(bare));
+    // The catalog id differs from the served id for this model; it still resolves
+    // to the entry that is served, so a client holding the catalog id works.
+    const catalogId = await get("/v1/models/zai-org-glm-5.2");
+    ok("the catalog id resolves to the served entry", catalogId.status === 200 && catalogId.body.id === "zai-org-glm-5-2", JSON.stringify(catalogId));
     const missing = await get("/v1/models/no-such-model");
     ok(
       "unknown id → 404 model_not_found",

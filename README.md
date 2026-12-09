@@ -173,7 +173,7 @@ Venice's web client sends a per-model `temperature` and `topP` with every messag
 
 `/api/app/models` answers with plain JSON. When it 404s, the client falls back to the older `/api/app/encrypted_models`, whose `text.models` ride inside a returned JWT; both shapes are read.
 
-`/v1/models` reuses a fetched catalog for 60 seconds (`VENICE_MODELS_CACHE_MS`, in milliseconds; `0` fetches on every call). A fetch takes 0.7 to 7 seconds, and Hermes gives the endpoint 3 seconds when it sizes its context window. Concurrent calls share one fetch, and when a refetch fails the proxy logs `model catalog refresh failed` and serves the last good copy. `GET /v1/models/{id}` returns one entry of the same list, or a 404 with `code: "model_not_found"`.
+`/v1/models` reuses a fetched catalog for 60 seconds (`VENICE_MODELS_CACHE_MS`, in milliseconds; `0` fetches on every call). A fetch takes 0.7 to 7 seconds, and Hermes gives the endpoint 3 seconds when it sizes its context window. Concurrent calls share one fetch, and when a refetch fails the proxy logs `model catalog refresh failed` and serves the last good copy. `GET /v1/models/{id}` returns one entry of the same list, or a 404 with `code: "model_not_found"`. An entry answers to its served id and to the catalog id, which can differ (the catalog calls `zai-org-glm-5-2` `zai-org-glm-5.2`). The web catalog marks Pro-only models `proOnly` (and, on an account without Pro, inactive), so they are kept in the list even when inactive: an OpenAI client hides a model it does not see, while a Pro account can use it. Each entry also carries `venice.uses_credits`, so a client can tell a credit model from a free one.
 
 A request that sets `temperature` or `top_p` always wins; anything it omits falls back to the catalog value for that model. The translation log says which is which:
 
@@ -542,14 +542,14 @@ a template literal, and a multi-file search.
 
 | Model id | Format | opencode-like exact content | Trailing newlines kept | opencode | Status |
 | --- | --- | --- | --- | --- | --- |
-| `zai-org-glm-5.2` | `glm` | 20/20 | 19/20 | verified | recommended (not unlimited: bills credits) |
+| `zai-org-glm-5-2` | `glm` | 20/20 | 19/20 | verified | recommended (Pro account; catalog id `zai-org-glm-5.2`) |
 | `qwen3-coder-480b-a35b-instruct-turbo` | `json` | 20/20 | 16/20 | verified | recommended |
 | `qwen-3-8-27b` | `proxy` | 20/20 | 19/20 | — | experimental |
 | `qwen3-6-27b` | `proxy` | 20/20 | 20/20 | — | experimental |
 | `qwen3-5-35b-a3b` | `proxy` | 20/20 | 16/20 | — | experimental |
 | `e2ee-qwen3-6-35b-a3b` | `proxy` | not measured | — | — | experimental |
 | `deepseek-v4-1-flash-uncensored` | `json` (+ DSML) | 79/80 | 79/80 | — | experimental |
-| `deepseek-v4-1-flash` | `proxy` | 40/40 (Dec) | 40/40 (Dec) | — | recommended, unlimited |
+| `deepseek-v4-1-flash` | `proxy` | 40/40, 12/12 (Dec) | 40/40, 12/12 (Dec) | — | recommended, unlimited |
 | `deepseek-v4-1-flash-free` and other agent-endpoint models | — | — | — | — | unsupported |
 
 - Missing trailing newlines are the models' habit: they mostly drop a file's single final
@@ -579,8 +579,9 @@ a template literal, and a multi-file search.
   on the uncensored build scored 79/80 too but kept fewer trailing newlines (74/79), so that
   one stays on `json`. Turning reasoning off made both formats worse. Re-measured in
   December 2026 on the same 20+20-run protocol: `deepseek-v4-1-flash` in the `proxy` format
-  went 40/40 with no retries and every trailing newline kept, so it is the default of
-  `check/tools.mjs` (and the client default).
+  went 40/40 with no retries and every trailing newline kept, and a shorter 12/12 re-run on
+  2026-12-09 stayed at 100% with no retries and every trailing newline kept; it is the
+  default of `check/tools.mjs` and the client.
 - Qwen 3.8 can get stuck reasoning; the reasoning budget below stops it.
 - Agent-endpoint models answer requests with tools with a 400: Venice runs only its own
   server-side tools there (see [Agent endpoint models](#agent-endpoint-models)).
